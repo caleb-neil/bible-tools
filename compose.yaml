@@ -1,0 +1,55 @@
+name: website
+
+services:
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: bible
+      POSTGRES_DB: bible
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set it in .env}
+      WEB_DB_PASSWORD: ${WEB_DB_PASSWORD:?set it in .env}
+    # The database is kept in memory and rebuilt from the files below on every start,
+    # so those files are the only place data is stored.
+    tmpfs:
+      - /var/lib/postgresql/data
+    volumes:
+      - type: bind
+        source: ./database/schema.sql
+        target: /docker-entrypoint-initdb.d/01-schema.sql
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./database/data.sql
+        target: /docker-entrypoint-initdb.d/02-data.sql
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./database/web-user.sql
+        target: /docker-entrypoint-initdb.d/03-web-user.sql
+        read_only: true
+        bind:
+          create_host_path: false
+    ports:
+      # Only reachable from this computer.
+      - "127.0.0.1:5432:5432"
+    healthcheck:
+      # Checking over TCP waits until the setup scripts above have finished.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "bible", "-d", "bible"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  web:
+    build: .
+    restart: unless-stopped
+    environment:
+      # The site only gets the read-only user.
+      DATABASE_URL: postgres://website:${WEB_DB_PASSWORD}@db:5432/bible
+    ports:
+      - "4321:4321"
+    depends_on:
+      db:
+        condition: service_healthy

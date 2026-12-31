@@ -1,5 +1,25 @@
+# Dependencies
 node_modules/
-.astro/
+
+# Build output
 dist/
+.astro/
+
+# Passwords and local settings
 .env
-database/
+.env.*
+!.env.example
+
+# Logs
+*.log
+
+# Python
+__pycache__/
+.venv/
+
+# Excel lock files (made while a workbook is open)
+~$*
+
+# System files
+.DS_Store
+Thumbs.db
