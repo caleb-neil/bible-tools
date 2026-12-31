@@ -1,16 +1,25 @@
 ---
 // src/components/Header.astro
+const links = [
+  { href: '/', label: 'Home' },
+  { href: '/projects', label: 'Projects' },
+  { href: '/projects/genealogy', label: 'Genealogy' },
+  { href: '/about', label: 'About' },
+];
+
+const path = Astro.url.pathname.replace(/\/+$/, '') || '/';
 ---
-<div class="navbar bg-base-100 shadow-md sticky top-0 z-50">
-  <div class="flex-1">
-    <a href="/" class="btn btn-ghost text-xl">Website</a>
+<header class="bg-base-100 border-b border-base-300">
+  <div class="page-width flex flex-wrap items-center justify-between gap-x-6 py-2">
+    <a href="/" class="font-serif text-xl font-bold py-2">Bible Study Aids</a>
+    <nav aria-label="Main">
+      <ul class="flex flex-wrap -mx-3">
+        {links.map(({ href, label }) => (
+          <li>
+            <a href={href} class="nav-link" aria-current={path === href ? 'page' : undefined}>{label}</a>
+          </li>
+        ))}
+      </ul>
+    </nav>
   </div>
-  <div class="flex-none">
-    <ul class="menu menu-horizontal px-1">
-      <li><a href="/">Home</a></li>
-      <li><a href="/projects">Projects</a></li>
-      <li><a href="/projects/genealogy">Genealogy</a></li>
-      <li><a href="/about">About</a></li>
-    </ul>
-  </div>
-</div>
+</header>

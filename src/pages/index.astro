@@ -1,18 +1,25 @@
 ---
-// Import the layout
 import MainLayout from '../layouts/MainLayout.astro';
+import LineagePreview from '../components/LineagePreview.astro';
 ---
 
 <MainLayout title="Home">
-  
-  <div class="hero min-h-screen bg-base-200">
-    <div class="hero-content text-center">
-      <div class="max-w-md">
-        <h1 class="text-5xl font-bold">Welcome to Website</h1>
-        <p class="py-6">A website for various study aids to help you study God's word</p>
-        <a href="./projects" class="btn btn-primary">See Projects</a>
+  <div class="page-width grid items-center gap-12 py-12 md:grid-cols-[1fr_auto] md:py-20">
+    <div>
+      <h1 class="font-serif text-4xl md:text-5xl font-bold leading-tight max-w-[16ch] text-balance">
+        Study aids for reading God's word
+      </h1>
+      <p class="mt-5 text-lg max-w-[46ch]">
+        Start with the genealogies. Follow a family line from one generation to the next,
+        and see what each name means.
+      </p>
+      <div class="mt-8 flex flex-wrap gap-3">
+        <a href="/projects/genealogy" class="btn btn-primary">Explore the genealogies</a>
+        <a href="/projects" class="btn btn-outline">See all projects</a>
       </div>
     </div>
+    <div class="md:pr-8">
+      <LineagePreview />
+    </div>
   </div>
-
 </MainLayout>

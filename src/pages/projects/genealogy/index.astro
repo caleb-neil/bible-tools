@@ -1,50 +1,57 @@
 ---
 import MainLayout from '../../../layouts/MainLayout.astro';
+import GenealogyPanel from '../../../components/GenealogyPanel.astro';
 import sql from '../../../lib/db.js';
 
-const genealogy_names = await sql`
-SELECT 
-    id,
-    name
-FROM sources;
-`;
+let sources: { id: number; name: string }[] = [];
+let failed = false;
+try {
+  sources = await sql`SELECT id, name FROM sources ORDER BY id`;
+} catch (error) {
+  console.error(error);
+  failed = true;
+  Astro.response.status = 503;
+}
 ---
 
-<MainLayout title="Genealogy Project">
-    <body>
-        <div class="flex items-center gap-4 mb-4 mt-4">
-            <div id="select-container" class="flex flex-wrap items-center gap-2">
-                <select class="select select-bordered max-w-xs genealogy-select" data-index="0">
-                    <option disabled selected>Select Genealogy...</option>
-                    {genealogy_names.map((g) => (
-                        <option value={g.id}>{g.name}</option>
-                    ))}
-                </select>
-            </div>
+<MainLayout
+  title="Genealogy Project"
+  description="Follow the family lines recorded in the Bible and compare them side by side."
+>
+  <div class="px-4 sm:px-6 py-6">
+    <div class="flex flex-wrap items-end justify-between gap-4 mb-5">
+      <div>
+        <h1 class="page-title">Genealogy Project</h1>
+        <p class="mt-1 max-w-[65ch]">
+          Select a person to see their details. Compare genealogies to find the same person in each.
+        </p>
+      </div>
+      {sources.length > 0 && (
+        <button type="button" id="add-btn" class="btn btn-primary">Compare another</button>
+      )}
+    </div>
 
-            <div class="join">
-                <button id="add-btn" class="btn btn-square join-item">
-                    <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
-                    </svg>
-                </button>
-                <button id="remove-btn" class="btn btn-square join-item">
-                    <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 12H4" />
-                    </svg>
-                </button>
-            </div>
+    {sources.length > 0 ? (
+      <>
+        <div id="panels" class="tree-panels">
+          <GenealogyPanel sources={sources} selectedId={sources[0].id} />
         </div>
+        <template id="panel-template">
+          <GenealogyPanel sources={sources} />
+        </template>
+        <p id="tree-status" class="sr-only" role="status"></p>
+      </>
+    ) : (
+      <div class="tree-panel p-6" role={failed ? 'alert' : undefined}>
+        {failed ? (
+          <p>The genealogies couldn't be loaded. <a class="link-text" href="/projects/genealogy">Try again</a></p>
+        ) : (
+          <p>No genealogies have been added yet.</p>
+        )}
+      </div>
+    )}
+  </div>
 
-        <div id="svg-display-area" class="flex flex-wrap gap-4 w-full h-[80vh] p-4">
-            <div class="tree-wrapper flex flex-col flex-grow basis-1/3 min-w-[300px] h-full overflow-hidden" data-index="0">
-                <div class="tree-scroll-box border-2 border-base-300 rounded-xl bg-base-200 overflow-auto flex-grow">
-                    <svg id="tree-svg-0" class="min-w-max min-h-max p-4"></svg>
-                </div>
-            </div>
-        </div>
-
-        <script src="../../../scripts/genealogy.ts"></script>
-        <script src="../../../scripts/add_genealogy.ts"></script>
-    </body>
+  <script src="../../../scripts/genealogy.ts"></script>
+  <script src="../../../scripts/add_genealogy.ts"></script>
 </MainLayout>

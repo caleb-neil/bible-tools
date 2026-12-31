@@ -1,0 +1,31 @@
+---
+// One genealogy: a picker, the tree, and details of the selected person.
+// Rendered once on the page and once in a <template> for added panels.
+interface Props {
+  sources: { id: number; name: string }[];
+  selectedId?: number;
+}
+const { sources, selectedId } = Astro.props;
+---
+<section class="tree-panel" aria-label="Genealogy">
+  <div class="flex items-end gap-2 p-3 border-b border-base-300">
+    <label class="flex-1 min-w-0">
+      <span class="block text-sm font-semibold mb-1">Genealogy</span>
+      <select class="select select-bordered w-full genealogy-select" autocomplete="off">
+        <option value="" disabled selected={selectedId === undefined}>Choose a genealogy</option>
+        {sources.map((s) => (
+          <option value={s.id} selected={s.id === selectedId}>{s.name}</option>
+        ))}
+      </select>
+    </label>
+    <button type="button" class="btn btn-ghost remove-btn">Remove</button>
+  </div>
+
+  <div class="tree-body">
+    <div class="tree-scroll-box">
+      <p class="tree-message">Choose a genealogy above to see its family line.</p>
+      <svg class="tree-svg" role="group" hidden></svg>
+    </div>
+    <div class="tree-details" aria-live="polite"></div>
+  </div>
+</section>

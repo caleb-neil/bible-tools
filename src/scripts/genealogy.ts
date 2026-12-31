@@ -1,156 +1,263 @@
-import * as d3 from "d3"
+import * as d3 from 'd3';
 
-const margin = {top: 40, right: 60, bottom: 40, left: 60};
+interface Person {
+    id: number;
+    parentid: number | null;
+    name: string;
+    data: Record<string, unknown> | null;
+}
+type PersonNode = d3.HierarchyPointNode<Person>;
 
-const tooltip = d3.select("body").append("div")
-    .attr("class", "tooltip")
-    .style("opacity", 0);
+const CARD = { width: 210, height: 52 };
+const GAP = { x: 24, y: 32 };
+const MARGIN = 24;
 
-const selectContainer = document.getElementById('select-container');
+// Friendlier names for known keys in a person's `data`; others are derived from the key.
+const LABELS: Record<string, string> = {
+    name_meaning: 'Name meaning',
+    discriminator: 'Known as',
+    age_when_father: 'Age when he became a father',
+    age_when_died: 'Age at death',
+};
 
-// Use nodeSize for fixed spacing [height, width]
-const treemap = d3.tree().nodeSize([60, 250]); 
+const panels = document.getElementById('panels');
+const status = document.getElementById('tree-status');
 
-const stratify = d3.stratify()
-    .id((d: any) => d.id)
-    .parentId((d: any) => d.parentid);
+// Nodes drawn in each panel. A missing entry means nothing is drawn there.
+const drawn = new WeakMap<Element, PersonNode[]>();
+// The selection is shared, so a person can be found in every panel at once.
+let selected: Person | null = null;
 
-selectContainer?.addEventListener('change', async (e) => {
-    const target = e.target as HTMLSelectElement;
-    // Ensure we are targeting the correct SVG based on the select's data-index
-    const index = target.getAttribute('data-index');
-    const treeId = target.value;
+const layout = d3.tree<Person>().nodeSize([CARD.width + GAP.x, CARD.height + GAP.y]);
+const stratify = d3.stratify<Person>()
+    .id((d) => String(d.id))
+    .parentId((d) => (d.parentid === null ? null : String(d.parentid)));
 
-    const svgSelection = d3.select(`#tree-svg-${index}`);
-    
-    // Clear previous drawings
-    svgSelection.selectAll("*").remove();
-    
-    // Reset attributes to ensure clean slate
-    svgSelection
-        .attr("width", null)
-        .attr("height", null)
-        .style("width", null)
-        .style("height", null);
+const labelFor = (key: string) =>
+    LABELS[key] ?? (key.charAt(0).toUpperCase() + key.slice(1)).replaceAll('_', ' ');
 
-    try {            
-        const response = await fetch(`/api/genealogy/${treeId}`);
-        if (!response.ok) throw new Error("Failed to fetch");
-        const data = await response.json();
+const shorten = (text: string, max: number) =>
+    text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
 
-        // 1. Process Data
-        const root = stratify(data);
-        const genealogyData = treemap(root);
-        const nodes = genealogyData.descendants();
-        const links = genealogyData.links();
+function announce(message: string) {
+    if (status) status.textContent = message;
+}
 
-        // 2. Calculate Tree Bounds
-        // d3.tree() centers root at (0,0), so we need absolute min/max to size the box
-        let minX = Infinity;
-        let maxX = -Infinity;
-        let maxY = -Infinity;
+function showMessage(panel: Element, text: string, retry = false) {
+    const message = panel.querySelector<HTMLElement>('.tree-message')!;
+    message.hidden = false;
+    message.textContent = text;
+    if (retry) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'btn btn-outline btn-sm retry-btn';
+        button.textContent = 'Try again';
+        message.append(button);
+    }
+}
 
-        nodes.forEach((d: any) => {
-            const sideMultiplier = d.data.position === "left" ? -1 : 1;
-            // x is horizontal, y is vertical in this transform
-            d.y = d.depth * 180 * sideMultiplier; 
-            
-            if (d.x < minX) minX = d.x;
-            if (d.x > maxX) maxX = d.x;
-            if (d.y > maxY) maxY = d.y;
+function scrollToNode(panel: Element, node: PersonNode, behavior: ScrollBehavior) {
+    const box = panel.querySelector<HTMLElement>('.tree-scroll-box')!;
+    const el = panel.querySelector(`.node[data-id="${node.data.id}"]`);
+    if (!el) return;
+    const a = el.getBoundingClientRect();
+    const b = box.getBoundingClientRect();
+    // Scroll only this box, so the page itself doesn't jump.
+    box.scrollTo({
+        left: box.scrollLeft + a.left - b.left - (b.width - a.width) / 2,
+        top: box.scrollTop + a.top - b.top - (b.height - a.height) / 2,
+        behavior,
+    });
+}
+
+function showDetails(panel: Element, node: PersonNode | undefined) {
+    const details = panel.querySelector<HTMLElement>('.tree-details')!;
+    const hint = (text: string) => {
+        const p = document.createElement('p');
+        p.textContent = text;
+        details.replaceChildren(p);
+    };
+
+    if (!drawn.has(panel)) return details.replaceChildren();
+    if (!selected) return hint('Select a person to see their details.');
+    if (!node) return hint(`${selected.name} (the person you selected) isn't matched to anyone here.`);
+
+    const heading = document.createElement('h2');
+    heading.textContent = node.data.name;
+
+    const list = document.createElement('dl');
+    const rows: [string, unknown][] = [
+        ['Generation', node.depth + 1],
+        ...Object.entries(node.data.data ?? {}).map(([k, v]): [string, unknown] => [labelFor(k), v]),
+    ];
+    for (const [label, value] of rows) {
+        if (value === null || value === '') continue;
+        const row = document.createElement('div');
+        const dt = document.createElement('dt');
+        const dd = document.createElement('dd');
+        dt.textContent = label;
+        dd.textContent = String(value);
+        row.append(dt, dd);
+        list.append(row);
+    }
+    details.replaceChildren(heading, list);
+}
+
+function updatePanel(panel: Element, behavior: ScrollBehavior, scroll = true) {
+    const nodes = drawn.get(panel);
+    const match = nodes?.find((n) => n.data.id === selected?.id);
+    const tabStop = match ?? nodes?.[0];
+
+    panel.querySelectorAll('.node').forEach((el) => {
+        const id = el.getAttribute('data-id');
+        el.setAttribute('aria-pressed', String(id === String(match?.data.id)));
+        // One tab stop per tree; arrow keys move between people.
+        el.setAttribute('tabindex', id === String(tabStop?.data.id) ? '0' : '-1');
+    });
+    showDetails(panel, match);
+    if (match && scroll) scrollToNode(panel, match, behavior);
+}
+
+function select(person: Person, from: Element, scrollFrom: boolean) {
+    selected = person;
+    const behavior: ScrollBehavior =
+        matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth';
+    panels?.querySelectorAll('.tree-panel').forEach((panel) => {
+        updatePanel(panel, behavior, panel !== from || scrollFrom);
+    });
+}
+
+function nextNode(node: PersonNode, key: string, nodes: PersonNode[]): PersonNode | null | undefined {
+    const siblings = node.parent?.children ?? [];
+    switch (key) {
+        case 'ArrowUp': return node.parent;
+        case 'ArrowDown': return node.children?.[0];
+        case 'ArrowLeft': return siblings[siblings.indexOf(node) - 1];
+        case 'ArrowRight': return siblings[siblings.indexOf(node) + 1];
+        case 'Home': return nodes[0];
+        case 'End': return nodes[nodes.length - 1];
+    }
+}
+
+function draw(panel: Element, people: Person[], title: string) {
+    const root = layout(stratify(people));
+    const nodes = root.descendants();
+
+    const [minX, maxX] = d3.extent(nodes, (d) => d.x) as [number, number];
+    const maxY = d3.max(nodes, (d) => d.y)!;
+    const width = maxX - minX + CARD.width + MARGIN * 2;
+    const height = maxY + CARD.height + MARGIN * 2;
+
+    const svg = d3.select(panel).select<SVGSVGElement>('.tree-svg')
+        .attr('hidden', null)
+        .attr('aria-label', `${title}. Use the arrow keys to move between generations.`)
+        .attr('width', width)
+        .attr('height', height);
+
+    const g = svg.append('g')
+        .attr('transform', `translate(${MARGIN + CARD.width / 2 - minX}, ${MARGIN + CARD.height / 2})`);
+
+    g.selectAll('.link')
+        .data(root.links())
+        .join('path')
+        .attr('class', 'link')
+        .attr('d', ({ source, target }) => {
+            const y1 = source.y + CARD.height / 2;
+            const y2 = target.y - CARD.height / 2;
+            const mid = (y1 + y2) / 2;
+            return `M${source.x},${y1}C${source.x},${mid} ${target.x},${mid} ${target.x},${y2}`;
         });
 
-        // 3. Determine Exact Content Dimensions
-        // We do NOT check the container width here. We size the SVG to the content.
-        const treeWidth = maxX - minX;
-        const totalHeight = maxY + margin.top + margin.bottom + 50;
-        
-        const finalSvgWidth = treeWidth + margin.left + margin.right;
-        const finalSvgHeight = totalHeight;
+    const node = g.selectAll<SVGGElement, PersonNode>('.node')
+        .data(nodes)
+        .join('g')
+        .attr('class', 'node')
+        .attr('role', 'button')
+        .attr('data-id', (d) => d.data.id)
+        .attr('aria-label', (d) => `${d.data.name}, generation ${d.depth + 1}`)
+        .attr('transform', (d) => `translate(${d.x}, ${d.y})`)
+        .on('click', (_event, d) => select(d.data, panel, false))
+        .on('keydown', (event: KeyboardEvent, d) => {
+            if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault();
+                select(d.data, panel, false);
+                return;
+            }
+            const next = nextNode(d, event.key, nodes);
+            if (!next) return;
+            event.preventDefault();
+            select(next.data, panel, true);
+            panel.querySelector<SVGGElement>(`.node[data-id="${next.data.id}"]`)?.focus({ preventScroll: true });
+        });
 
-        // 4. Apply Logic: Auto-Center via CSS
-        // By setting the SVG to exactly the size of the tree and using margin: auto,
-        // it will center itself if the container is larger, or scroll if container is smaller.
-        svgSelection
-            .attr("width", finalSvgWidth)
-            .attr("height", finalSvgHeight)
-            .style("display", "block") // Required for margin auto to work
-            .style("margin", "0 auto"); // Centers horizontally
+    node.append('rect')
+        .attr('x', -CARD.width / 2)
+        .attr('y', -CARD.height / 2)
+        .attr('width', CARD.width)
+        .attr('height', CARD.height)
+        .attr('rx', 8);
 
-        // 5. Draw
-        // Shift the tree so the leftmost node starts at margin.left
-        // (minX is usually negative, so -minX shifts it positive)
-        const xShift = -minX + margin.left;
-        
-        const g = svgSelection.append("g")
-            .attr("transform", `translate(${xShift}, ${margin.top})`);
+    const meaning = (d: PersonNode) => String(d.data.data?.name_meaning ?? '');
+    node.append('text')
+        .attr('class', 'node-name')
+        .attr('y', (d) => (meaning(d) ? -3 : 6))
+        .text((d) => shorten(d.data.name, 22));
+    node.filter((d) => meaning(d) !== '')
+        .append('text')
+        .attr('class', 'node-meaning')
+        .attr('y', 15)
+        .text((d) => shorten(meaning(d), 30));
 
-        // Links
-        g.selectAll(".link")
-            .data(links)
-            .enter()
-            .append("path")
-            .attr("class", "link")
-            .attr("fill", "none")
-            .attr("stroke", "#ccc")
-            .attr("stroke-width", "1.5px")
-            .attr("d", (d: any) => {
-                return `M ${d.source.x} ${d.source.y}
-                        C ${d.source.x} ${(d.source.y + d.target.y) / 2}
-                          ${d.target.x} ${(d.source.y + d.target.y) / 2}
-                          ${d.target.x} ${d.target.y}`;
-            });
+    drawn.set(panel, nodes);
+    scrollToNode(panel, root, 'instant');
+}
 
-        // Nodes
-        const nodeGroup = g.selectAll(".node")
-            .data(nodes)
-            .enter()
-            .append("g")
-            .attr("class", "node")
-            .attr("transform", (d: any) => `translate(${d.x}, ${d.y})`);
+async function load(panel: Element) {
+    const picker = panel.querySelector<HTMLSelectElement>('.genealogy-select')!;
+    const id = picker.value;
+    if (!id) return;
+    const title = picker.selectedOptions[0].text;
 
-        nodeGroup.append("circle")
-            .attr("r", 10)
-            .style("fill", "#fff")
-            .style("stroke", "steelblue")
-            .style("stroke-width", "3px")
-            .on("mouseover", function (event, d: any) {
-                let text = `<strong>${d.data.name}</strong>`;
-                for (const attribute in d.data) {
-                    if (attribute === "data")
-                    {
-                        for (const d_attribute in d.data[attribute]) {
-                            text += `<br/>`;
-                            text += `${d_attribute}: ${d.data[attribute][d_attribute]}`;
-                            console.log(d.data[attribute][d_attribute]);
-                        }
-                    }
-                }
-                tooltip.style("opacity", .9);
-                tooltip.html(
-                    text
-                );
-            })
-            .on("mousemove", function (event) {
-                tooltip
-                    .style("left", (event.pageX + 10) + "px")
-                    .style("top", (event.pageY - 10) + "px");
-            })
-            .on("mouseout", function () {
-                tooltip.style("opacity", 0);
-            });
+    drawn.delete(panel);
+    const svg = panel.querySelector('.tree-svg')!;
+    svg.replaceChildren();
+    svg.setAttribute('hidden', '');
+    updatePanel(panel, 'instant');
+    panel.setAttribute('aria-label', title);
+    showMessage(panel, 'Loading genealogy…');
 
-        nodeGroup.append("text")
-            .attr("dy", "-1.5em")
-            .attr("text-anchor", "middle")
-            .text((d: any) => d.data.name)
-            .style("fill", "black")
-            .style("stroke", "white")
-            .style("stroke-width", "4px")
-            .style("stroke-linejoin", "round")
-            .style("paint-order", "stroke");
+    try {
+        const response = await fetch(`/api/genealogy/${id}`);
+        if (!response.ok) throw new Error(`Request failed: ${response.status}`);
+        const people: Person[] = await response.json();
+        // Another genealogy was picked, or the panel removed, while this one loaded.
+        if (picker.value !== id || !panel.isConnected) return;
 
+        if (people.length === 0) {
+            showMessage(panel, 'This genealogy has no people in it yet.');
+            announce(`${title} is empty.`);
+            return;
+        }
+        panel.querySelector<HTMLElement>('.tree-message')!.hidden = true;
+        svg.replaceChildren();
+        draw(panel, people, title);
+        updatePanel(panel, 'instant');
+        announce(`${title} loaded. ${people.length} people.`);
     } catch (error) {
         console.error(error);
+        if (picker.value !== id) return;
+        svg.setAttribute('hidden', '');
+        showMessage(panel, "This genealogy couldn't be loaded.", true);
+        announce(`${title} couldn't be loaded.`);
     }
+}
+
+panels?.addEventListener('change', (e) => {
+    const target = e.target as Element;
+    if (target.matches('.genealogy-select')) load(target.closest('.tree-panel')!);
 });
+panels?.addEventListener('click', (e) => {
+    const button = (e.target as Element).closest('.retry-btn');
+    if (button) load(button.closest('.tree-panel')!);
+});
+panels?.querySelectorAll('.tree-panel').forEach(load);
