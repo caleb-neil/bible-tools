@@ -101,7 +101,26 @@ main:focus { outline: none; }
   grid-template-rows: minmax(0, 1fr) 13rem;
   height: max(32rem, calc(100dvh - 20rem));
 }
+.tree-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.tree-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 0.5rem;
+  padding: 0.25rem 0.5rem 0.25rem 1rem;
+  border-bottom: 1px solid oklch(var(--b3));
+  font-size: 0.875rem;
+}
+.tree-tools[hidden] { display: none; }
 .tree-scroll-box {
+  flex: 1;
+  min-height: 0;
   overflow: auto;
   background: oklch(var(--b2));
 }
@@ -151,7 +170,8 @@ main:focus { outline: none; }
 .tree-scroll-box .tree-svg[hidden] { display: none; }
 .tree-svg .link {
   fill: none;
-  stroke: oklch(var(--bc) / 0.45);
+  /* Solid, because lines to siblings overlap. */
+  stroke: color-mix(in oklab, oklch(var(--bc)) 45%, oklch(var(--b2)));
   stroke-width: 2px;
 }
 .tree-svg .node rect {
@@ -168,12 +188,31 @@ main:focus { outline: none; }
 .tree-svg .node-meaning { font-size: 13px; }
 
 .tree-scroll-box .node { cursor: pointer; outline: none; }
-.tree-scroll-box .node:hover rect { stroke: oklch(var(--p)); stroke-width: 2.5px; }
-.tree-scroll-box .node[aria-pressed='true'] rect { fill: oklch(var(--p)); stroke: oklch(var(--p)); }
+.tree-scroll-box .node:hover > rect { stroke: oklch(var(--p)); stroke-width: 2.5px; }
+.tree-scroll-box .node[aria-pressed='true'] > rect { fill: oklch(var(--p)); stroke: oklch(var(--p)); }
 .tree-scroll-box .node[aria-pressed='true'] text { fill: oklch(var(--pc)); }
-.tree-scroll-box .node:focus-visible rect {
+.tree-scroll-box .node:focus-visible > rect {
   stroke: oklch(var(--a));
   stroke-width: 4px;
+}
+
+/* Outline drawing, used for trees too wide for their panel */
+.tree-svg.outline-tree .node-name, .tree-svg.outline-tree .node-meaning { text-anchor: start; }
+.tree-svg .link.on-line { stroke: oklch(var(--p)); stroke-width: 3px; }
+.tree-svg .node.on-line > rect { stroke: oklch(var(--p)); stroke-width: 2.5px; }
+.tree-scroll-box .node .node-toggle rect { fill: oklch(var(--b2)); stroke: none; }
+.tree-scroll-box .node .node-toggle:hover rect { fill: oklch(var(--b3)); }
+.tree-scroll-box .node .node-toggle text {
+  fill: oklch(var(--bc));
+  font-size: 14px;
+  font-weight: 600;
+}
+.node-toggle path {
+  fill: none;
+  stroke: oklch(var(--bc));
+  stroke-width: 2px;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 @media (prefers-reduced-motion: reduce) {

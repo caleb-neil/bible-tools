@@ -22,9 +22,18 @@ const { sources, selectedId } = Astro.props;
   </div>
 
   <div class="tree-body">
-    <div class="tree-scroll-box">
-      <p class="tree-message">Choose a genealogy above to see its family line.</p>
-      <svg class="tree-svg" role="group" hidden></svg>
+    <div class="tree-main">
+      <div class="tree-tools" hidden>
+        <span class="tree-count"></span>
+        <div>
+          <button type="button" class="btn btn-ghost btn-sm open-all-btn">Open all</button>
+          <button type="button" class="btn btn-ghost btn-sm close-all-btn">Close all</button>
+        </div>
+      </div>
+      <div class="tree-scroll-box">
+        <p class="tree-message">Choose a genealogy above to see its family line.</p>
+        <svg class="tree-svg" role="group" hidden></svg>
+      </div>
     </div>
     <div class="tree-details" aria-live="polite"></div>
   </div>
