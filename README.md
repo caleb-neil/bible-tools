@@ -40,17 +40,38 @@ On Mac or Linux, use `python3` instead of `py`. The first line is only needed on
 
 ## Develop
 
-To see code changes as you save them, install [Node.js](https://nodejs.org) and add this line to `.env`, using your own `WEB_DB_PASSWORD`:
+The site has a Rust backend (`backend/`) and a frontend built with Node.js (`frontend/`). To see code changes as you save them:
+
+1. Install [Rust](https://rustup.rs) and [Node.js](https://nodejs.org). On Windows, Rust also needs the C++ build tools, which its installer offers to add.
+2. Add this line to `.env`, using your own `WEB_DB_PASSWORD`:
+
+   ```
+   DATABASE_URL=postgres://website:ChooseAnother2@127.0.0.1:5432/bible
+   ```
+
+3. Start the database and the backend:
+
+   ```
+   docker compose up -d db
+   cd backend
+   cargo run
+   ```
+
+4. In a second terminal, start the frontend:
+
+   ```
+   cd frontend
+   npm install
+   npm run dev
+   ```
+
+Open <http://localhost:5173>. Frontend changes appear as you save. After changing the backend, stop it with Ctrl+C and run `cargo run` again.
+
+## Test
+
+With the database running:
 
 ```
-DATABASE_URL=postgres://website:ChooseAnother2@127.0.0.1:5432/bible
-```
-
-Then run:
-
-```
-npm install
-docker compose stop web
-docker compose up -d db
-npm run dev
+cd backend
+cargo test
 ```

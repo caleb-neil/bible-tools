@@ -9,7 +9,7 @@ const shape = {
 
 /** @type {import('tailwindcss').Config} */
 export default {
-  content: ['./src/**/*.{astro,html,js,jsx,md,mdx,svelte,ts,tsx,vue}'],
+  content: ['./*.html', './projects/**/*.html', './src/**/*.{html,ts}'],
   theme: {
     extend: {
       fontFamily: {

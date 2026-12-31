@@ -1,3 +1,7 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
 /* Colours come from the daisyUI themes in tailwind.config.mjs:
    --p primary, --b1/--b2/--b3 surfaces, --bc text. */
 

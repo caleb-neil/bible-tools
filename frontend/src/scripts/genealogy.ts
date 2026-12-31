@@ -409,7 +409,8 @@ const resizes = new ResizeObserver((entries) => {
     }
 });
 
-async function load(panel: Element) {
+/** Draws the genealogy chosen in this panel's picker. */
+export async function load(panel: Element) {
     const picker = panel.querySelector<HTMLSelectElement>('.genealogy-select')!;
     const id = picker.value;
     if (!id) return;
@@ -468,4 +469,3 @@ panels?.addEventListener('click', (e) => {
     updatePanel(panel, 'instant', !!openAll);
     announce(panel.querySelector('.tree-count')!.textContent!);
 });
-panels?.querySelectorAll('.tree-panel').forEach(load);
