@@ -1,4 +1,6 @@
 mod genealogy;
+#[cfg(test)]
+mod tests;
 
 use std::{env, error::Error, time::Duration};
 
@@ -29,18 +31,20 @@ async fn main() -> Result<(), Box<dyn Error>> {
         .acquire_timeout(Duration::from_secs(5))
         .connect_lazy(&database_url)?;
 
-    let app = Router::new()
-        .route("/api/health", get(health))
-        .route("/api/sources", get(genealogy::sources))
-        .route("/api/genealogy/{id}", get(genealogy::tree))
-        .with_state(db);
-
     let listener = TcpListener::bind((host.as_str(), port)).await?;
     tracing::info!("listening on http://{}", listener.local_addr()?);
-    axum::serve(listener, app)
+    axum::serve(listener, app(db))
         .with_graceful_shutdown(shutdown())
         .await?;
     Ok(())
+}
+
+fn app(db: PgPool) -> Router {
+    Router::new()
+        .route("/api/health", get(health))
+        .route("/api/sources", get(genealogy::sources))
+        .route("/api/genealogy/{id}", get(genealogy::tree))
+        .with_state(db)
 }
 
 async fn health(State(db): State<PgPool>) -> Result<&'static str, StatusCode> {
