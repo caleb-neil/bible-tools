@@ -1,9 +1,60 @@
+@import '@fontsource-variable/atkinson-hyperlegible-next/wght.css';
+@import '@fontsource-variable/crimson-pro/wght.css';
+
+/* Shown until the fonts load. Sized to match them, so lines don't rewrap when they arrive. */
+@font-face {
+  font-family: 'Atkinson Fallback';
+  src: local('Arial');
+  size-adjust: 99.1%;
+  ascent-override: 98.9%;
+  descent-override: 32.3%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: 'Crimson Fallback';
+  src: local('Georgia Bold');
+  size-adjust: 80.5%;
+  ascent-override: 111.8%;
+  descent-override: 26.1%;
+  line-gap-override: 0%;
+  font-weight: 200 900;
+}
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 /* Colours come from the daisyUI themes in tailwind.config.mjs:
-   --p primary, --b1/--b2/--b3 surfaces, --bc text. */
+   --p primary, --a accent, --n/--nc the home page band, --b1/--b2/--b3 surfaces, --bc text. */
+:root {
+  --marker: #d9822b;
+  --muted: color-mix(in oklab, oklch(var(--bc)) 76%, oklch(var(--b1)));
+  --line: oklch(var(--b3));
+  --field-border: oklch(var(--bc) / 0.5);
+  --radius: 0.5rem;
+  --quick: 150ms ease;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+html {
+  overflow-y: scroll; /* so pages don't shift sideways when one needs a scrollbar */
+  -webkit-text-size-adjust: 100%;
+}
+
+/* Every control answers a press, so the browser's own tap flash isn't needed. */
+a, button, .tree-scroll-box .node {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+button, .btn, .tree-scroll-box .node {
+  user-select: none;
+  -webkit-user-select: none;
+}
+.btn, .relative-btn {
+  transition: transform 140ms var(--ease-out), background-color var(--quick), border-color var(--quick);
+}
+.btn:active, .relative-btn:active { transform: scale(0.97); }
+.nav-link:active, .brand:active, .link-text:active, .passages a:active, .project-card:active { opacity: 0.7; }
 
 :focus-visible {
   outline: 3px solid oklch(var(--p));
@@ -25,30 +76,162 @@ main:focus { outline: none; }
 
 .page-width {
   width: 100%;
-  max-width: 68rem;
+  max-width: 76rem;
   margin-inline: auto;
-  padding-inline: 1.25rem;
+  padding-inline: clamp(1rem, 3vw, 2rem);
 }
-.page-title {
+/* The viewer uses the whole window, and its header lines up with it. */
+body:has(#panels) .page-width { max-width: none; }
+
+.page-title, .viewer-title, .section-title {
   font-family: theme('fontFamily.serif');
-  font-size: 2.25rem;
-  line-height: 1.2;
-  font-weight: 700;
+  font-weight: 600;
+  line-height: 1.1;
+  text-wrap: balance;
 }
+.page-title { font-size: 3rem; }
+.viewer-title, .section-title { font-size: 2rem; }
+.muted { color: var(--muted); }
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  padding-block: 0.75rem;
+  font-family: theme('fontFamily.serif');
+  font-size: 1.375rem;
+  font-weight: 600;
+}
+.brand rect { fill: oklch(var(--p)); }
+.brand path { fill: none; stroke: oklch(var(--p)); stroke-width: 2px; }
 
 .nav-link {
   display: block;
-  padding: 0.625rem 0.75rem;
-  border-radius: 0.5rem;
+  padding: 1rem 0.75rem;
+  box-shadow: inset 0 0 0 transparent;
+  transition: box-shadow var(--quick), color var(--quick);
 }
-.nav-link:hover { background: oklch(var(--b2)); }
+@media (hover: hover) and (pointer: fine) {
+  .nav-link:hover { color: oklch(var(--p)); box-shadow: inset 0 -3px var(--line); }
+}
+@media (max-width: 22rem) {
+  .nav-link { padding-inline: 0.5rem; }
+}
 .nav-link[aria-current] {
   color: oklch(var(--p));
   font-weight: 700;
-  text-decoration: underline;
-  text-decoration-thickness: 2px;
-  text-underline-offset: 0.4em;
+  box-shadow: inset 0 -3px oklch(var(--p));
 }
+
+/* Home page */
+.band-btn, .band-btn:hover {
+  border-color: transparent;
+  background: oklch(var(--nc));
+  color: oklch(var(--n));
+}
+@media (hover: hover) and (pointer: fine) {
+  .band-btn:hover { background: oklch(var(--nc) / 0.88); }
+}
+.bg-neutral :focus-visible { outline-color: oklch(var(--nc)); }
+
+/* 2006 years: Adam's birth to Noah's death. The line marks the slider's year. */
+.lifespan-chart { --year: 874; position: relative; }
+.lifespan-chart::after {
+  content: '';
+  position: absolute;
+  inset: -0.5rem auto 1.25rem calc(var(--year) / 2006 * 100%);
+  width: 2px;
+  margin-left: -1px;
+  background: var(--marker);
+  pointer-events: none;
+}
+.lifespans { display: grid; gap: 0.25rem; }
+.lifespans li {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  width: calc(var(--years) / 2006 * 100%);
+  margin-left: calc(var(--from) / 2006 * 100%);
+  padding: 0.25rem 0.625rem;
+  border-radius: 0.1875rem;
+  background: color-mix(in oklab, oklch(var(--nc)) 16%, oklch(var(--n)));
+  /* Each life unrolls from its birth, in the order they were born. */
+  animation: unroll 500ms var(--ease-out) calc(var(--from) * 0.45ms) backwards;
+  transition: background-color var(--quick), color var(--quick);
+  font-family: theme('fontFamily.serif');
+  font-size: 1.1875rem;
+  line-height: 1.5rem;
+}
+@keyframes unroll {
+  from { clip-path: inset(0 100% 0 0); }
+  to { clip-path: inset(0); }
+}
+/* Keeps names readable where the year's line crosses them. */
+.lifespans li > span { position: relative; z-index: 1; }
+.lifespans .alive { background: oklch(var(--nc)); color: oklch(var(--n)); }
+
+/* Wider than the chart by one thumb, so the thumb's centre lines up with the years. */
+.year-slider {
+  display: block;
+  width: calc(100% + 1.5rem);
+  height: 2.75rem;
+  margin: 0 -0.75rem;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+  touch-action: pan-y;
+}
+.year-slider::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: oklch(var(--nc) / 0.45); }
+.year-slider::-moz-range-track { height: 4px; border-radius: 2px; background: oklch(var(--nc) / 0.45); }
+.year-slider::-webkit-slider-thumb {
+  appearance: none;
+  width: 1.5rem;
+  height: 1.5rem;
+  margin-top: -10px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--marker);
+}
+.year-slider::-moz-range-thumb { width: 1.5rem; height: 1.5rem; border: 0; border-radius: 50%; background: var(--marker); }
+#year-number, #year-answer { font-variant-numeric: tabular-nums; }
+
+.lifespan-years {
+  font-family: theme('fontFamily.sans');
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+@media (min-width: 64rem) {
+  .passages li a { column-gap: 4rem; } /* the same columns as the band above */
+}
+@media (max-width: 40rem) {
+  .lifespans li { padding-inline: 0.375rem; font-size: 1.0625rem; }
+  /* The shortest bar only has room for the name. */
+  .lifespan-years { display: none; }
+}
+
+.passages { border-top: 1px solid var(--line); }
+.passages li { border-bottom: 1px solid var(--line); }
+.passages a {
+  display: grid;
+  grid-template-columns: minmax(8rem, 5fr) 7fr;
+  column-gap: 1rem;
+  align-items: baseline;
+  padding: 0.875rem 0.75rem;
+  margin-inline: -0.75rem;
+  border-radius: 0.25rem;
+  transition: background-color var(--quick);
+}
+@media (hover: hover) and (pointer: fine) {
+  .passages a:hover { background: oklch(var(--b1)); }
+  .passages a:hover .passage-name { text-decoration: underline; text-underline-offset: 0.2em; }
+}
+.passage-name {
+  color: oklch(var(--p));
+  font-family: theme('fontFamily.serif');
+  font-size: 1.5rem;
+  font-weight: 600;
+}
+
 .link-text {
   color: oklch(var(--p));
   text-decoration: underline;
@@ -62,11 +245,17 @@ main:focus { outline: none; }
   align-items: center;
   gap: 1.5rem;
   padding: 1.5rem;
-  border: 1px solid oklch(var(--b3));
-  border-radius: 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
   background: oklch(var(--b1));
+  transition: border-color var(--quick);
 }
-.project-card:hover { border-color: oklch(var(--p)); }
+@media (max-width: 40rem) {
+  .project-card { flex-direction: column; align-items: flex-start; }
+}
+@media (hover: hover) and (pointer: fine) {
+  .project-card:hover { border-color: oklch(var(--p)); }
+}
 .project-link {
   display: inline-block;
   margin-top: 1rem;
@@ -79,7 +268,7 @@ main:focus { outline: none; }
   content: '';
   position: absolute;
   inset: 0;
-  border-radius: 0.75rem;
+  border-radius: var(--radius);
 }
 .project-link:focus-visible { outline: none; }
 .project-link:focus-visible::after { outline: 3px solid oklch(var(--p)); }
@@ -93,17 +282,43 @@ main:focus { outline: none; }
 .tree-panel {
   container-type: inline-size;
   min-width: 0;
-  border: 1px solid oklch(var(--b3));
-  border-radius: 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
   background: oklch(var(--b1));
   overflow: hidden;
 }
 .tree-panel:only-child .remove-btn { display: none; }
 
+.tree-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem 1rem;
+  border-bottom: 1px solid var(--line);
+}
+.tree-picker { flex: 1 1 16rem; min-width: 0; max-width: 32rem; }
+.tree-find {
+  position: relative;
+  display: flex;
+  flex: 1 1 14rem;
+  align-items: flex-end;
+  gap: 0.5rem;
+  min-width: 0;
+  max-width: 24rem;
+}
+.tree-branch-btns[hidden], .find-next[hidden] { display: none; }
+.remove-btn { margin-left: auto; }
+.field-label { display: block; margin-bottom: 0.25rem; font-size: 0.875rem; font-weight: 600; }
+/* Beside the label, so results appearing don't move anything. */
+.find-count { position: absolute; top: 0; right: 0; font-size: 0.875rem; color: var(--muted); }
+.tree-header .select, .tree-header .input { border-color: var(--field-border); font-size: 1rem; }
+
 .tree-body {
   display: grid;
-  grid-template-rows: minmax(0, 1fr) 13rem;
-  height: max(32rem, calc(100dvh - 20rem));
+  /* A set height for details, so the tree doesn't move as people are selected. */
+  grid-template-rows: minmax(0, 1fr) 14rem;
+  height: max(32rem, calc(100dvh - 16.5rem));
 }
 .tree-main {
   display: flex;
@@ -117,32 +332,34 @@ main:focus { outline: none; }
   align-items: center;
   justify-content: space-between;
   gap: 0 0.5rem;
+  min-height: 41px; /* as tall with its buttons as without */
   padding: 0.25rem 0.5rem 0.25rem 1rem;
-  border-bottom: 1px solid oklch(var(--b3));
+  border-bottom: 1px solid var(--line);
   font-size: 0.875rem;
 }
-.tree-tools[hidden] { display: none; }
+.tree-tools .btn { padding-inline: 0.5rem; }
 .tree-scroll-box {
   flex: 1;
   min-height: 0;
   overflow: auto;
+  overscroll-behavior-x: contain; /* so scrolling sideways doesn't go back a page */
   background: oklch(var(--b2));
 }
 .tree-details {
   overflow: auto;
   padding: 1rem;
-  border-top: 1px solid oklch(var(--b3));
+  border-top: 1px solid var(--line);
 }
 @container (min-width: 44rem) {
   .tree-body {
-    height: max(28rem, calc(100dvh - 20rem));
+    height: max(28rem, calc(100dvh - 16.5rem));
     grid-template-rows: minmax(0, 1fr);
     grid-template-columns: minmax(0, 1fr) 19rem;
   }
   .tree-details {
     padding: 1.5rem;
     border-top: 0;
-    border-left: 1px solid oklch(var(--b3));
+    border-left: 1px solid var(--line);
   }
 }
 
@@ -158,17 +375,48 @@ main:focus { outline: none; }
 
 .tree-details h2 {
   font-family: theme('fontFamily.serif');
-  font-size: 1.5rem;
-  font-weight: 700;
-  margin-bottom: 0.5rem;
+  font-size: 2rem;
+  font-weight: 600;
+  line-height: 1.1;
+  margin-bottom: 0.75rem;
+  overflow-wrap: anywhere;
 }
+.tree-details h2:focus { outline: none; }
 .tree-details dl {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 9rem), 1fr));
-  gap: 0.75rem 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  column-gap: 2rem;
 }
-.tree-details dt { font-size: 0.875rem; opacity: 0.8; }
-.tree-details dd { font-weight: 600; }
+.tree-details dl > div {
+  display: grid;
+  grid-template-columns: 7.5rem minmax(0, 1fr);
+  gap: 0.75rem;
+  padding-block: 0.5rem;
+  border-top: 1px solid var(--line);
+}
+.tree-details dt { font-size: 0.875rem; line-height: 1.5rem; color: var(--muted); }
+.tree-details dd { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 0.375rem; font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+.relative-btn {
+  min-height: 2rem;
+  padding: 0.125rem 0.625rem;
+  border: 1px solid var(--field-border);
+  border-radius: 0.25rem;
+  color: oklch(var(--p));
+  text-align: left;
+  transition: background-color var(--quick);
+}
+@media (hover: hover) and (pointer: fine) {
+  .relative-btn:hover { background: oklch(var(--b2)); border-color: oklch(var(--p)); }
+}
+/* Phones: give the tree most of the screen once it's scrolled to. */
+@media (max-width: 40rem) {
+  .tree-body { height: max(32rem, calc(100svh - 7rem)); }
+}
+@media (pointer: coarse) {
+  .tree-tools .btn { min-height: 2.75rem; }
+  .tree-tools { min-height: 3.25rem; }
+  .relative-btn { min-height: 2.75rem; }
+}
 
 .tree-scroll-box .tree-svg { display: block; margin-inline: auto; }
 .tree-scroll-box .tree-svg[hidden] { display: none; }
@@ -183,16 +431,25 @@ main:focus { outline: none; }
   stroke: oklch(var(--bc) / 0.35);
   stroke-width: 1.5px;
 }
-.tree-svg .node text { text-anchor: middle; fill: oklch(var(--bc)); }
+.tree-svg .node text { fill: oklch(var(--bc)); }
 .tree-svg .node-name {
   font-family: theme('fontFamily.serif');
-  font-size: 18px;
-  font-weight: 700;
+  font-size: 20px;
+  font-weight: 600;
 }
 .tree-svg .node-meaning { font-size: 13px; }
+.tree-svg .node .node-generation {
+  text-anchor: end;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  fill: var(--muted);
+}
+.tree-scroll-box .node > rect { transition: fill var(--quick), stroke var(--quick); }
 
 .tree-scroll-box .node { cursor: pointer; outline: none; }
-.tree-scroll-box .node:hover > rect { stroke: oklch(var(--p)); stroke-width: 2.5px; }
+@media (hover: hover) and (pointer: fine) {
+  .tree-scroll-box .node:hover > rect { stroke: oklch(var(--p)); stroke-width: 2.5px; }
+}
 .tree-scroll-box .node[aria-pressed='true'] > rect { fill: oklch(var(--p)); stroke: oklch(var(--p)); }
 .tree-scroll-box .node[aria-pressed='true'] text { fill: oklch(var(--pc)); }
 .tree-scroll-box .node:focus-visible > rect {
@@ -200,13 +457,16 @@ main:focus { outline: none; }
   stroke-width: 4px;
 }
 
-/* Outline drawing, used for trees too wide for their panel */
-.tree-svg.outline-tree .node-name, .tree-svg.outline-tree .node-meaning { text-anchor: start; }
+/* The selected person's line back to the start */
 .tree-svg .link.on-line { stroke: oklch(var(--p)); stroke-width: 3px; }
 .tree-svg .node.on-line > rect { stroke: oklch(var(--p)); stroke-width: 2.5px; }
+/* Outline drawing, used for trees too wide for their panel */
 .tree-scroll-box .node .node-toggle rect { fill: oklch(var(--b2)); stroke: none; }
-.tree-scroll-box .node .node-toggle:hover rect { fill: oklch(var(--b3)); }
+@media (hover: hover) and (pointer: fine) {
+  .tree-scroll-box .node .node-toggle:hover rect { fill: oklch(var(--b3)); }
+}
 .tree-scroll-box .node .node-toggle text {
+  text-anchor: middle;
   fill: oklch(var(--bc));
   font-size: 14px;
   font-weight: 600;
@@ -220,5 +480,7 @@ main:focus { outline: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { transition: none !important; animation: none !important; }
+  /* Colours still ease; nothing moves. */
+  .lifespans li { animation: none; }
+  .btn:active, .relative-btn:active { transform: none; }
 }

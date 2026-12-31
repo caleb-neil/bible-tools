@@ -1,14 +1,12 @@
 <!-- title: Genealogy Project -->
 <!-- description: Follow the family lines recorded in the Bible and compare them side by side. -->
-<div class="px-4 sm:px-6 py-6">
-  <div class="flex flex-wrap items-end justify-between gap-4 mb-5">
+<div class="page-width py-5">
+  <div class="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 mb-4">
     <div>
-      <h1 class="page-title">Genealogy Project</h1>
-      <p class="mt-1 max-w-[65ch]">
-        Select a person to see their details. Compare genealogies to find the same person in each.
-      </p>
+      <h1 class="viewer-title">Genealogy Project</h1>
+      <p class="max-w-[70ch]">Select a person to trace their line and see their details.</p>
     </div>
-    <button type="button" id="add-btn" class="btn btn-primary hidden">Compare another</button>
+    <button type="button" id="add-btn" class="btn btn-primary" disabled>Compare another</button>
   </div>
 
   <!-- Shown until the list of genealogies has loaded, or if it can't be. -->
@@ -22,21 +20,29 @@
 <!-- One genealogy: a picker, the tree, and details of the selected person. -->
 <template id="panel-template">
   <section class="tree-panel" aria-label="Genealogy">
-    <div class="flex items-end gap-2 p-3 border-b border-base-300">
-      <label class="flex-1 min-w-0">
-        <span class="block text-sm font-semibold mb-1">Genealogy</span>
+    <div class="tree-header">
+      <label class="tree-picker">
+        <span class="field-label">Genealogy</span>
         <select class="select select-bordered w-full genealogy-select" autocomplete="off">
           <option value="" disabled selected>Choose a genealogy</option>
         </select>
       </label>
+      <form class="tree-find" role="search">
+        <label class="flex-1 min-w-0">
+          <span class="field-label">Find a person</span>
+          <input type="search" class="input input-bordered w-full find-input" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="next" disabled />
+        </label>
+        <button type="submit" class="btn btn-outline find-next" hidden>Next</button>
+        <p class="find-count" role="status"></p>
+      </form>
       <button type="button" class="btn btn-ghost remove-btn">Remove</button>
     </div>
 
     <div class="tree-body">
       <div class="tree-main">
-        <div class="tree-tools" hidden>
+        <div class="tree-tools">
           <span class="tree-count"></span>
-          <div>
+          <div class="tree-branch-btns" hidden>
             <button type="button" class="btn btn-ghost btn-sm open-all-btn">Open all</button>
             <button type="button" class="btn btn-ghost btn-sm close-all-btn">Close all</button>
           </div>

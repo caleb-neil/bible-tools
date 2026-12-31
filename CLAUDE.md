@@ -6,7 +6,8 @@ Personal website of Bible study aids. The main feature so far is the **Genealogy
 
 - **Rust** backend: axum 0.8, sqlx 0.9, tokio. Serves the JSON API and the built pages
 - **Vite 8** builds the frontend to static files. Node is only used for developing and building, never in production
-- **Tailwind CSS 3 + daisyUI 4** (custom `light`/`dark` themes in `frontend/tailwind.config.mjs`; the visitor's system setting picks one)
+- **Tailwind CSS 3 + daisyUI 4** (one custom `light` theme in `frontend/tailwind.config.mjs`; the site is always light)
+- **Crimson Pro** (headings, names) and **Atkinson Hyperlegible Next** (everything else), bundled from `@fontsource-variable`
 - **D3 v7** for tree rendering (client-side TypeScript, no UI framework)
 - **PostgreSQL**, read through sqlx
 - **Python** (openpyxl) for turning the Excel data into SQL
@@ -45,10 +46,11 @@ frontend/
   index.html, about.html, projects.html, 404.html
   projects/genealogy.html         # genealogy viewer page, with the <template> for its panels
   vite.config.ts                  # page list, /api proxy, and the plugin that applies the layout
-  tailwind.config.mjs             # themes
+  tailwind.config.mjs             # theme
   public/                         # favicon, robots.txt
   src/layout.html                 # <html> shell, header and nav, wrapped around every page
-  src/scripts/panels.ts           # page entry: loads the source list, adds/removes panels
+  src/scripts/home.ts             # home page: year slider on the lifespans, and a link to each genealogy
+  src/scripts/panels.ts           # viewer page entry: reads the address, loads the source list, adds/removes panels
   src/scripts/genealogy.ts        # D3 rendering: fetch /api/genealogy/:id, stratify, draw tree, selection + details
   src/styles/global.css           # shared styles: nav, cards, genealogy panels, D3 nodes/links
 database/                         # data and setup files for the Docker database
@@ -92,10 +94,15 @@ There are no migrations. If you change the schema, change `database/schema.sql` 
 
 1. **Build the data**: `python database/build_sql.py` writes `data.sql` from every sheet in `genealogy.xlsx`. Each row needs the `Source`, `Parent` and `Child` columns. `ParentNote`/`ChildNote` are optional discriminators. Columns prefixed `p_`/`c_` become keys in the parent's/child's `data` JSON (prefix stripped). People are matched by name + discriminator; when sheets disagree on a value, the later sheet wins. `sort_order` is the row index, and source ids follow sheet order. It refuses to write if a source isn't a single tree. Docker loads the file when the database starts.
 2. **API**: `GET /api/sources` lists the genealogies for the dropdown. `GET /api/genealogy/{id}` returns a flat list: the root (a parent who is never a child in that source, `sort_order = -1`) plus each child row with its `parentid`. `GET /api/health` checks the database.
-3. **Render**: `panels.ts` fetches the sources, fills the template's select and adds the first panel. `genealogy.ts` loads a panel when it is added with a genealogy chosen, and again on `change` of its select (delegated, so added panels work too). It stratifies the rows, and draws one of two layouts: a top-down chart (`d3.tree().nodeSize`) if it fits the panel's width, otherwise an indented outline whose branches open and close. A `ResizeObserver` switches between them when the panel's width changes. `views` holds each panel's state, and `render()` redraws from it. Selecting a person (click, Enter or arrow keys) shows their `data` in the panel's details area, and highlights and scrolls to the same person `id` in every other panel.
+3. **Render**: `panels.ts` fetches the sources, fills the template's select and adds the first panel. `genealogy.ts` loads a panel when it is added with a genealogy chosen, and again on `change` of its select (delegated, so added panels work too). It stratifies the rows, and draws one of two layouts: a top-down chart (`d3.tree().nodeSize`) if it fits the panel's width, otherwise an indented outline whose branches open and close. A `ResizeObserver` switches between them when the panel's width changes. `views` holds each panel's state, and `render()` redraws from it. Selecting a person (click, Enter or arrow keys) shows their `data` in the panel's details area, highlights their line back to the root, and scrolls to the same person `id` in every other panel. Each panel's "Find a person" box selects people by name. The address records what is open (`?g=2,5&person=11`: source ids, then the selected person), so views can be linked to.
 
 ## Gotchas
 
+- Source and person ids come from the spreadsheet's order, so reordering it changes what saved `?g=` and `person=` links open.
+- The lifespans on the home page are written into `index.html`, not read from the database. If the Genesis 5 ages change, change them there too.
+- Nothing should move while a page loads. Controls that wait for data are disabled rather than hidden, and the fallback fonts in `global.css` are sized to match the real ones; if a font changes, measure its fallback again.
+- Motion: moving elements must stop under `prefers-reduced-motion`, keyboard actions and typing are instant (`glide` in `genealogy.ts`), and `:hover` styles go inside `@media (hover: hover) and (pointer: fine)`.
+- The header colour is repeated in the `theme-color` tag in `layout.html`.
 - The details panel shows `data` in the order the API sends it. `serde_json` needs its `preserve_order` feature to keep the database's order; without it keys are sorted alphabetically.
 - The API's field is **`parentid`**, all lowercase, and the client's `stratify().parentId` reads `d.parentid`. Keep these in sync.
 - Pass values to SQL only with `$1` placeholders and `.bind()`. Never build query strings by concatenation.
