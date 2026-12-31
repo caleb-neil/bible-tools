@@ -44,7 +44,8 @@ export default defineConfig({
   plugins: [layout()],
   build: {
     rolldownOptions: {
-      input: ['index.html', 'about.html', 'projects.html', 'projects/genealogy.html'].map((page) => resolve(root, page)),
+      input: ['index.html', 'about.html', 'projects.html', 'projects/genealogy.html', '404.html']
+        .map((page) => resolve(root, page)),
     },
   },
   server: {

@@ -1,10 +1,10 @@
 //! API tests. They need the database: `docker compose up -d db`.
 
-use std::{env, time::Duration};
+use std::{env, fs, path::Path, time::Duration};
 
 use axum::{
     body::{Body, to_bytes},
-    http::{Request, StatusCode},
+    http::{Request, StatusCode, header::CACHE_CONTROL},
 };
 use serde_json::{Value, json};
 use sqlx::{PgPool, postgres::PgPoolOptions};
@@ -28,12 +28,19 @@ fn no_database() -> PgPool {
 
 async fn status_of(db: PgPool, url: &str) -> StatusCode {
     let request = Request::get(url).body(Body::empty()).unwrap();
-    app(db).oneshot(request).await.unwrap().status()
+    app(db, Path::new("no-pages"))
+        .oneshot(request)
+        .await
+        .unwrap()
+        .status()
 }
 
 async fn get_json(db: PgPool, url: &str) -> (StatusCode, Value) {
     let request = Request::get(url).body(Body::empty()).unwrap();
-    let response = app(db).oneshot(request).await.unwrap();
+    let response = app(db, Path::new("no-pages"))
+        .oneshot(request)
+        .await
+        .unwrap();
     let status = response.status();
     let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
     (status, serde_json::from_slice(&body).unwrap())
@@ -118,4 +125,80 @@ async fn unreachable_database_is_an_error() {
         status_of(no_database(), "/api/health").await,
         StatusCode::SERVICE_UNAVAILABLE
     );
+}
+
+/// Asks for `url` from a site with a few made-up pages. Gives the status, Cache-Control and body.
+async fn get_page(url: &str) -> (StatusCode, String, String) {
+    let dir = tempfile::tempdir().unwrap();
+    // `projects` is both a page and a folder, as in the real site.
+    fs::create_dir_all(dir.path().join("projects")).unwrap();
+    fs::create_dir_all(dir.path().join("assets")).unwrap();
+    for file in [
+        "index.html",
+        "projects.html",
+        "projects/genealogy.html",
+        "404.html",
+        "assets/a-1.js",
+        "favicon.svg",
+    ] {
+        fs::write(dir.path().join(file), file).unwrap();
+    }
+
+    let request = Request::get(url).body(Body::empty()).unwrap();
+    let response = app(no_database(), dir.path())
+        .oneshot(request)
+        .await
+        .unwrap();
+    let status = response.status();
+    let cache = response
+        .headers()
+        .get(CACHE_CONTROL)
+        .map_or("", |value| value.to_str().unwrap())
+        .to_owned();
+    let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    (status, cache, String::from_utf8(body.to_vec()).unwrap())
+}
+
+#[tokio::test]
+async fn pages_have_clean_addresses() {
+    for (url, file) in [
+        ("/", "index.html"),
+        ("/projects", "projects.html"),
+        ("/projects/", "projects.html"),
+        ("/projects/genealogy", "projects/genealogy.html"),
+        ("/projects/genealogy?from=home", "projects/genealogy.html"),
+        ("/favicon.svg", "favicon.svg"),
+    ] {
+        let answer = get_page(url).await;
+        assert_eq!(
+            answer,
+            (StatusCode::OK, "no-cache".into(), file.into()),
+            "{url}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn hashed_files_are_cached_for_good() {
+    let (status, cache, _) = get_page("/assets/a-1.js").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(cache.contains("immutable"));
+}
+
+#[tokio::test]
+async fn missing_pages_get_the_404_page() {
+    for url in ["/nope", "/nope.txt", "/assets/old.js", "/../Cargo.toml"] {
+        let answer = get_page(url).await;
+        assert_eq!(
+            answer,
+            (StatusCode::NOT_FOUND, "no-cache".into(), "404.html".into()),
+            "{url}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn missing_api_routes_are_a_plain_404() {
+    let (status, _, body) = get_page("/api/nope").await;
+    assert_eq!((status, body.as_str()), (StatusCode::NOT_FOUND, ""));
 }
