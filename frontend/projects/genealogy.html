@@ -1,0 +1,54 @@
+<!-- title: Genealogy Project -->
+<!-- description: Follow the family lines recorded in the Bible and compare them side by side. -->
+<div class="px-4 sm:px-6 py-6">
+  <div class="flex flex-wrap items-end justify-between gap-4 mb-5">
+    <div>
+      <h1 class="page-title">Genealogy Project</h1>
+      <p class="mt-1 max-w-[65ch]">
+        Select a person to see their details. Compare genealogies to find the same person in each.
+      </p>
+    </div>
+    <button type="button" id="add-btn" class="btn btn-primary hidden">Compare another</button>
+  </div>
+
+  <!-- Shown until the list of genealogies has loaded, or if it can't be. -->
+  <div id="panels-notice" class="tree-panel p-6" role="status">
+    <p>Loading genealogies…</p>
+  </div>
+  <div id="panels" class="tree-panels"></div>
+  <p id="tree-status" class="sr-only" role="status"></p>
+</div>
+
+<!-- One genealogy: a picker, the tree, and details of the selected person. -->
+<template id="panel-template">
+  <section class="tree-panel" aria-label="Genealogy">
+    <div class="flex items-end gap-2 p-3 border-b border-base-300">
+      <label class="flex-1 min-w-0">
+        <span class="block text-sm font-semibold mb-1">Genealogy</span>
+        <select class="select select-bordered w-full genealogy-select" autocomplete="off">
+          <option value="" disabled selected>Choose a genealogy</option>
+        </select>
+      </label>
+      <button type="button" class="btn btn-ghost remove-btn">Remove</button>
+    </div>
+
+    <div class="tree-body">
+      <div class="tree-main">
+        <div class="tree-tools" hidden>
+          <span class="tree-count"></span>
+          <div>
+            <button type="button" class="btn btn-ghost btn-sm open-all-btn">Open all</button>
+            <button type="button" class="btn btn-ghost btn-sm close-all-btn">Close all</button>
+          </div>
+        </div>
+        <div class="tree-scroll-box">
+          <p class="tree-message">Choose a genealogy above to see its family line.</p>
+          <svg class="tree-svg" role="group" hidden></svg>
+        </div>
+      </div>
+      <div class="tree-details" aria-live="polite"></div>
+    </div>
+  </section>
+</template>
+
+<script type="module" src="/src/scripts/panels.ts"></script>

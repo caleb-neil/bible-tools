@@ -6,3 +6,5 @@ dist
 .env.*
 database
 backend/target
+frontend/node_modules
+frontend/dist
