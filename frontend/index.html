@@ -1,49 +1,51 @@
 <!-- title: Home -->
-<div class="page-width grid items-center gap-12 py-12 md:grid-cols-[1fr_auto] md:py-20">
-  <div>
-    <h1 class="font-serif text-4xl md:text-5xl font-bold leading-tight max-w-[16ch] text-balance">
-      Study aids for reading God's word
-    </h1>
-    <p class="mt-5 text-lg max-w-[46ch]">
-      Start with the genealogies. Follow a family line from one generation to the next,
-      and see what each name means.
-    </p>
-    <div class="mt-8 flex flex-wrap gap-3">
-      <a href="/projects/genealogy" class="btn btn-primary">Explore the genealogies</a>
-      <a href="/projects" class="btn btn-outline">See all projects</a>
+<div class="bg-neutral text-neutral-content">
+  <div class="page-width grid items-center gap-x-16 gap-y-12 py-12 lg:grid-cols-[5fr_7fr] lg:py-20">
+    <div>
+      <h1 class="font-serif text-5xl md:text-6xl font-semibold leading-none max-w-[12ch] text-balance">
+        Study aids for reading God's word
+      </h1>
+      <p class="mt-6 text-lg max-w-[42ch]">
+        Start with the genealogies. Follow a family line from one generation to the next,
+        and see what each name means.
+      </p>
+      <a href="/projects/genealogy" class="btn band-btn mt-8">Explore the genealogies</a>
     </div>
-  </div>
-  <div class="md:pr-8">
-    <!-- A small static drawing in the style of the genealogy viewer (Genesis 5). -->
-    <svg
-      class="tree-svg block w-full max-w-[260px]"
-      viewBox="0 0 230 308"
-      role="img"
-      aria-label="Part of a family line: Adam, Seth, Enosh, Kenan"
-    >
-      <line class="link" x1="115" x2="115" y1="54" y2="86" />
-      <line class="link" x1="115" x2="115" y1="138" y2="170" />
-      <line class="link" x1="115" x2="115" y1="222" y2="254" />
-      <g class="node" transform="translate(115 28)">
-        <rect x="-105" y="-26" width="210" height="52" rx="8" />
-        <text class="node-name" y="-3">Adam</text>
-        <text class="node-meaning" y="15">Man or earth</text>
-      </g>
-      <g class="node" transform="translate(115 112)">
-        <rect x="-105" y="-26" width="210" height="52" rx="8" />
-        <text class="node-name" y="-3">Seth</text>
-        <text class="node-meaning" y="15">Set appointed established</text>
-      </g>
-      <g class="node" transform="translate(115 196)">
-        <rect x="-105" y="-26" width="210" height="52" rx="8" />
-        <text class="node-name" y="-3">Enosh</text>
-        <text class="node-meaning" y="15">Humanity, man, or mortal</text>
-      </g>
-      <g class="node" transform="translate(115 280)">
-        <rect x="-105" y="-26" width="210" height="52" rx="8" />
-        <text class="node-name" y="-3">Kenan</text>
-        <text class="node-meaning" y="15">Possession</text>
-      </g>
-    </svg>
+    <figure>
+      <!-- Genesis 5. --from is the year of birth, counted from Adam by adding each father's age. -->
+      <div class="lifespan-chart">
+      <ol class="lifespans">
+        <li class="alive" style="--from: 0; --years: 930"><span>Adam</span> <span class="lifespan-years">930<span class="sr-only"> years</span></span></li>
+        <li class="alive" style="--from: 130; --years: 912"><span>Seth</span> <span class="lifespan-years">912<span class="sr-only"> years</span></span></li>
+        <li class="alive" style="--from: 235; --years: 905"><span>Enosh</span> <span class="lifespan-years">905<span class="sr-only"> years</span></span></li>
+        <li class="alive" style="--from: 325; --years: 910"><span>Kenan</span> <span class="lifespan-years">910<span class="sr-only"> years</span></span></li>
+        <li class="alive" style="--from: 395; --years: 895"><span>Mahalalel</span> <span class="lifespan-years">895<span class="sr-only"> years</span></span></li>
+        <li class="alive" style="--from: 460; --years: 962"><span>Jared</span> <span class="lifespan-years">962<span class="sr-only"> years</span></span></li>
+        <li class="alive" style="--from: 622; --years: 365"><span>Enoch</span> <span class="lifespan-years">365<span class="sr-only"> years</span></span></li>
+        <li class="alive" style="--from: 687; --years: 969"><span>Methuselah</span> <span class="lifespan-years">969<span class="sr-only"> years</span></span></li>
+        <li class="alive" style="--from: 874; --years: 777"><span>Lamech</span> <span class="lifespan-years">777<span class="sr-only"> years</span></span></li>
+        <li style="--from: 1056; --years: 950"><span>Noah</span> <span class="lifespan-years">950<span class="sr-only"> years</span></span></li>
+      </ol>
+      <!-- home.ts updates the bars and the answer. The page starts on the year Lamech was born. -->
+      <input id="year" class="year-slider" type="range" min="0" max="2005" value="874" autocomplete="off" aria-describedby="year-note" />
+      </div>
+      <div class="mt-2 flex flex-wrap items-baseline justify-between gap-x-6">
+        <label for="year" class="text-lg font-semibold">Who was alive in year <span id="year-number">874</span>?</label>
+        <span id="year-answer">9 of these 10</span>
+      </div>
+      <figcaption id="year-note" class="mt-2 max-w-[60ch]">
+        Adam to Noah in Genesis 5, counting years from Adam. Each lifetime is placed by the father's age at each birth.
+      </figcaption>
+    </figure>
   </div>
 </div>
+
+<section class="page-width py-12 md:py-16" aria-labelledby="passages-title">
+  <h2 id="passages-title" class="section-title">Open a passage</h2>
+  <!-- home.ts replaces this with a link to each genealogy. -->
+  <div id="passages" class="mt-6">
+    <p><a class="link-text" href="/projects/genealogy">See all the genealogies</a></p>
+  </div>
+</section>
+
+<script type="module" src="/src/scripts/home.ts"></script>

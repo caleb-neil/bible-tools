@@ -8,7 +8,8 @@ interface Person {
 }
 type PersonNode = d3.HierarchyPointNode<Person>;
 
-const CARD = { width: 210, height: 52 };
+// `text` is where names start; the generation number sits to their left.
+const CARD = { width: 232, height: 52, text: 40 };
 const GAP = { x: 24, y: 32 };
 const MARGIN = 24;
 
@@ -41,6 +42,9 @@ interface View {
 const views = new WeakMap<Element, View>();
 // The selection is shared, so a person can be found in every panel at once.
 let selected: Person | null = null;
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+// Someone named in the page's address, to select once a genealogy they are in has loaded.
+let wanted: number | null = null;
 
 const layout = d3.tree<Person>().nodeSize([CARD.width + GAP.x, CARD.height + GAP.y]);
 const stratify = d3.stratify<Person>()
@@ -50,11 +54,42 @@ const stratify = d3.stratify<Person>()
 const labelFor = (key: string) =>
     LABELS[key] ?? (key.charAt(0).toUpperCase() + key.slice(1)).replaceAll('_', ' ');
 
-const shorten = (text: string, max: number) =>
-    text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
+/** Cuts text short to fit its card. Measured, because letters differ in width. */
+function fit(this: SVGTextElement, width: number) {
+    let letters = [...this.textContent!];
+    let length = this.getComputedTextLength();
+    while (length > width && letters.length > 1) {
+        // Jump close to the right length, then take off a letter at a time.
+        letters = letters.slice(0, Math.min(letters.length - 1, Math.ceil(letters.length * width / length)));
+        this.textContent = `${letters.join('').trimEnd()}…`;
+        length = this.getComputedTextLength();
+    }
+}
+
+const people = (count: number) => `${count} ${count === 1 ? 'person' : 'people'}`;
+
+/** How a value from a person's `data` is written out. */
+const format = (value: unknown): string =>
+    Array.isArray(value) ? value.map(format).join(', ')
+    : typeof value === 'boolean' ? (value ? 'Yes' : 'No')
+    : typeof value === 'object' && value !== null ? JSON.stringify(value)
+    : String(value);
 
 function announce(message: string) {
     if (status) status.textContent = message;
+}
+
+export function preselect(id: number | null) {
+    wanted = id;
+}
+
+/** Keeps the address in step with the page, so it can be bookmarked or shared. */
+export function saveAddress() {
+    const ids = [...panels!.querySelectorAll<HTMLSelectElement>('.genealogy-select')]
+        .map((picker) => picker.value).filter(Boolean);
+    const person = selected?.id ?? wanted;
+    const query = `?g=${ids.join(',')}${person === null ? '' : `&person=${person}`}`;
+    history.replaceState(history.state, '', query);
 }
 
 function showMessage(panel: Element, text: string, retry = false) {
@@ -88,6 +123,7 @@ function showDetails(panel: Element, node: PersonNode | undefined) {
     const details = panel.querySelector<HTMLElement>('.tree-details')!;
     const hint = (text: string) => {
         const p = document.createElement('p');
+        p.className = 'muted';
         p.textContent = text;
         details.replaceChildren(p);
     };
@@ -98,23 +134,57 @@ function showDetails(panel: Element, node: PersonNode | undefined) {
 
     const heading = document.createElement('h2');
     heading.textContent = node.data.name;
+    heading.tabIndex = -1; // takes focus after following a link to a relative
 
     const list = document.createElement('dl');
-    const rows: [string, unknown][] = [
-        ['Generation', node.depth + 1],
-        ...Object.entries(node.data.data ?? {}).map(([k, v]): [string, unknown] => [labelFor(k), v]),
-    ];
-    for (const [label, value] of rows) {
-        if (value === null || value === '') continue;
+    const addRow = (label: string, ...content: (string | Node)[]) => {
         const row = document.createElement('div');
         const dt = document.createElement('dt');
         const dd = document.createElement('dd');
         dt.textContent = label;
-        dd.textContent = String(value);
+        dd.append(...content);
         row.append(dt, dd);
         list.append(row);
+    };
+    const relative = (person: PersonNode) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'relative-btn';
+        button.textContent = person.data.name;
+        button.addEventListener('click', () => {
+            select(person.data, panel, true, true);
+            details.querySelector('h2')?.focus();
+        });
+        return button;
+    };
+    addRow('Generation', String(node.depth + 1));
+    if (node.parent) addRow('Parent', relative(node.parent));
+    if (node.children) addRow(node.children.length === 1 ? 'Child' : 'Children', ...node.children.map(relative));
+    for (const [key, value] of Object.entries(node.data.data ?? {})) {
+        if (value !== null && value !== '') addRow(labelFor(key), format(value));
     }
     details.replaceChildren(heading, list);
+}
+
+/** People whose name contains the search text; names that start with it come first. */
+function findMatches(panel: Element, view: View): PersonNode[] {
+    const text = panel.querySelector<HTMLInputElement>('.find-input')!.value.trim().toLowerCase();
+    if (!text) return [];
+    const at = (n: PersonNode) => n.data.name.toLowerCase().indexOf(text);
+    const found = view.nodes.filter((n) => at(n) >= 0);
+    return [...found.filter((n) => at(n) === 0), ...found.filter((n) => at(n) > 0)];
+}
+
+function showFindCount(panel: Element, view: View | undefined) {
+    const matches = view ? findMatches(panel, view) : [];
+    const searching = !!view && panel.querySelector<HTMLInputElement>('.find-input')!.value.trim() !== '';
+    const current = matches.findIndex((n) => n.data.id === selected?.id) + 1;
+    const text = !searching ? ''
+        : matches.length === 0 ? 'No one by that name here'
+        : current ? `${current} of ${matches.length}` : `${matches.length} found`;
+    const count = panel.querySelector('.find-count')!;
+    if (count.textContent !== text) count.textContent = text;
+    panel.querySelector<HTMLElement>('.find-next')!.hidden = matches.length < 2;
 }
 
 const isVisible = (view: View, node: PersonNode) =>
@@ -125,7 +195,7 @@ function updatePanel(panel: Element, behavior: ScrollBehavior, scroll = true) {
     const match = view?.nodes.find((n) => n.data.id === selected?.id);
     // If the selected person is in a closed branch, use their closest visible ancestor.
     const tabStop = match?.ancestors().find((n) => isVisible(view!, n)) ?? view?.nodes[0];
-    const line = new Set(view?.outline ? match?.ancestors().map((n) => n.data.id) : []);
+    const line = new Set(match?.ancestors().map((n) => n.data.id));
 
     d3.select(panel).selectAll<SVGGElement, PersonNode>('.node')
         .attr('aria-pressed', (d) => String(d === match))
@@ -138,6 +208,7 @@ function updatePanel(panel: Element, behavior: ScrollBehavior, scroll = true) {
         .raise();
 
     showDetails(panel, match);
+    showFindCount(panel, view);
     if (match && scroll) scrollToNode(panel, match, behavior);
 }
 
@@ -149,10 +220,13 @@ function reveal(view: View): boolean {
     return true;
 }
 
-function select(person: Person, from: Element, scrollFrom: boolean) {
+/** `glide` scrolls smoothly. Leave it off for the keyboard and typing, which should keep up with the fingers. */
+function select(person: Person, from: Element, scrollFrom: boolean, glide = false) {
     selected = person;
+    wanted = null;
+    saveAddress();
     const behavior: ScrollBehavior =
-        matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth';
+        glide && !reducedMotion.matches ? 'smooth' : 'instant';
     panels?.querySelectorAll('.tree-panel').forEach((panel) => {
         const view = views.get(panel);
         if (view && reveal(view)) render(panel, view);
@@ -160,11 +234,33 @@ function select(person: Person, from: Element, scrollFrom: boolean) {
     });
 }
 
-function setOpen(panel: Element, view: View, node: PersonNode, open: boolean) {
+function setOpen(panel: Element, view: View, node: PersonNode, open: boolean, glide = false) {
+    const before = glide && !reducedMotion.matches ? cardTops(panel) : null;
     if (open) view.open.add(node.data.id);
     else view.open.delete(node.data.id);
     render(panel, view);
     updatePanel(panel, 'instant', false);
+    if (before) glideFrom(panel, before);
+}
+
+const cardTops = (panel: Element) => new Map(
+    [...panel.querySelectorAll('.tree-svg .node')].map((card) =>
+        [card.getAttribute('data-id'), card.getBoundingClientRect().top]));
+
+/** After a branch opens or closes, moves the cards below it from where they were, and fades in the new ones. */
+function glideFrom(panel: Element, before: Map<string | null, number>) {
+    const timing = { duration: 200, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' };
+    const cards = [...panel.querySelectorAll<SVGGElement>('.tree-svg .node')];
+    const tops = cards.map((card) => card.getBoundingClientRect().top);
+    cards.forEach((card, i) => {
+        const old = before.get(card.getAttribute('data-id'));
+        if (old === undefined) card.animate({ opacity: [0, 1] }, timing);
+        else if (old !== tops[i]) {
+            // Added to the card's own position, which is set by its transform attribute.
+            card.animate({ transform: [`translateY(${old - tops[i]}px)`, 'translateY(0)'] }, { ...timing, composite: 'add' });
+        }
+    });
+    panel.querySelector('.tree-links')?.animate({ opacity: [0, 1] }, timing);
 }
 
 function onKey(event: KeyboardEvent, panel: Element, view: View, node: PersonNode) {
@@ -265,7 +361,7 @@ function render(panel: Element, view: View) {
         .attr('width', width)
         .attr('height', height);
 
-    svg.append('g').selectAll('.link')
+    svg.append('g').attr('class', 'tree-links').selectAll('.link')
         .data(shown.filter((n) => n.parent).map((n) => ({ source: n.parent!, target: n })))
         .join('path')
         .attr('class', 'link')
@@ -278,8 +374,7 @@ function render(panel: Element, view: View) {
                 const rail = a.x - CARD.width / 2 + OUTLINE.indent / 2;
                 return a.x === b.x ? `M${rail},${y1}V${y2}` : `M${rail},${y1}V${b.y}H${b.x - CARD.width / 2}`;
             }
-            const mid = (y1 + y2) / 2;
-            return `M${a.x},${y1}C${a.x},${mid} ${b.x},${mid} ${b.x},${y2}`;
+            return `M${a.x},${y1}V${(y1 + y2) / 2}H${b.x}V${y2}`;
         });
 
     const isOpen = (d: PersonNode) => view.open.has(d.data.id);
@@ -297,31 +392,42 @@ function render(panel: Element, view: View) {
         .attr('aria-expanded', (d) => (outline && d.children ? String(isOpen(d)) : null))
         .attr('transform', (d) => `translate(${at.get(d)!.x}, ${at.get(d)!.y})`)
         .on('click', (_event, d) => {
-            if (outline && d.children && !isOpen(d)) setOpen(panel, view, d, true);
-            select(d.data, panel, false);
+            if (outline && d.children && !isOpen(d)) setOpen(panel, view, d, true, true);
+            select(d.data, panel, false, true);
         })
         .on('keydown', (event: KeyboardEvent, d) => onKey(event, panel, view, d));
 
+    const meaning = (d: PersonNode) => String(d.data.data?.name_meaning ?? '');
+    // Long names and meanings are cut short on the card, so give them in full on hover.
+    node.append('title').text((d) => (meaning(d) ? `${d.data.name}: ${meaning(d)}` : d.data.name));
     node.append('rect')
         .attr('x', -CARD.width / 2)
         .attr('y', -CARD.height / 2)
         .attr('width', CARD.width)
         .attr('height', CARD.height)
-        .attr('rx', 8);
+        .attr('rx', 5);
 
-    const meaning = (d: PersonNode) => String(d.data.data?.name_meaning ?? '');
-    const textX = outline ? 12 - CARD.width / 2 : 0;
+    const textX = CARD.text - CARD.width / 2;
+    node.append('text')
+        .attr('class', 'node-generation')
+        .attr('x', textX - 10)
+        .attr('y', (d) => (meaning(d) ? -3 : 6))
+        .text((d) => d.depth + 1);
     node.append('text')
         .attr('class', 'node-name')
         .attr('x', textX)
         .attr('y', (d) => (meaning(d) ? -3 : 6))
-        .text((d) => shorten(d.data.name, outline && d.children ? 15 : 22));
+        .text((d) => d.data.name);
     node.filter((d) => meaning(d) !== '')
         .append('text')
         .attr('class', 'node-meaning')
         .attr('x', textX)
         .attr('y', 15)
-        .text((d) => shorten(meaning(d), outline && d.children ? 22 : 30));
+        .text(meaning);
+    node.each(function (d) {
+        const width = CARD.width - CARD.text - (outline && d.children ? OUTLINE.toggle + 4 : 12);
+        this.querySelectorAll<SVGTextElement>('.node-name, .node-meaning').forEach((text) => fit.call(text, width));
+    });
 
     if (outline) {
         // A pointer shortcut only: the same action is on the arrow keys, and the card says if it's open.
@@ -332,7 +438,7 @@ function render(panel: Element, view: View) {
             .attr('transform', `translate(${CARD.width / 2 - OUTLINE.toggle}, 0)`)
             .on('click', (event: MouseEvent, d) => {
                 event.stopPropagation();
-                setOpen(panel, view, d, !isOpen(d));
+                setOpen(panel, view, d, !isOpen(d), true);
             });
         toggle.append('title').text((d) => `${isOpen(d) ? 'Hide' : 'Show'} ${childCount(d)}`);
         toggle.append('rect')
@@ -341,16 +447,15 @@ function render(panel: Element, view: View) {
             .attr('width', OUTLINE.toggle - 4)
             .attr('height', CARD.height - 4)
             .attr('rx', 6);
-        toggle.append('text').attr('x', 17).attr('y', 5).text((d) => d.children!.length);
+        toggle.append('text').attr('x', 15).attr('y', 5).text((d) => d.children!.length);
         toggle.append('path')
             .attr('d', (d) => (isOpen(d) ? 'M28,-2l4,4l4,-4' : 'M30,-4l4,4l-4,4'));
     }
 
-    const tools = panel.querySelector<HTMLElement>('.tree-tools')!;
-    tools.hidden = !outline;
-    tools.querySelector('.tree-count')!.textContent = shown.length === view.nodes.length
-        ? `Showing all ${shown.length} people`
-        : `Showing ${shown.length} of ${view.nodes.length} people`;
+    panel.querySelector<HTMLElement>('.tree-branch-btns')!.hidden = !outline;
+    panel.querySelector('.tree-count')!.textContent = shown.length === view.nodes.length
+        ? people(shown.length)
+        : `Showing ${shown.length} of ${people(view.nodes.length)}`;
 
     // Redrawing replaces the focused card, so hand focus to its replacement.
     if (hadFocus && focusedId) focusNode(panel, focusedId);
@@ -372,8 +477,8 @@ const needsOutline = (panel: Element, chartWidth: number) =>
     chartWidth > CARD.width + MARGIN * 2
     && chartWidth > panel.querySelector<HTMLElement>('.tree-scroll-box')!.offsetWidth;
 
-function draw(panel: Element, people: Person[], title: string) {
-    const root = layout(stratify(people));
+function draw(panel: Element, rows: Person[], title: string) {
+    const root = layout(stratify(rows));
     // Parents before their children, one branch at a time: the order the outline lists them in.
     const nodes: PersonNode[] = [];
     root.eachBefore((n) => { nodes.push(n); });
@@ -387,9 +492,19 @@ function draw(panel: Element, people: Person[], title: string) {
         outline: needsOutline(panel, chartWidth),
         open: startingBranches(nodes),
     };
+    const person = wanted === null ? undefined : nodes.find((n) => n.data.id === wanted);
+    if (person) {
+        selected = person.data;
+        wanted = null;
+        // Panels that loaded first don't know about the selection yet.
+        panels?.querySelectorAll('.tree-panel').forEach((other) => {
+            if (other !== panel && views.has(other)) updatePanel(other, 'instant');
+        });
+    }
     reveal(view);
     render(panel, view);
     views.set(panel, view);
+    panel.querySelector<HTMLInputElement>('.find-input')!.disabled = false;
     scrollToNode(panel, root, 'instant');
 }
 
@@ -409,16 +524,31 @@ const resizes = new ResizeObserver((entries) => {
     }
 });
 
+/** Text is measured to fit the cards, so its fonts are needed first. Without them, the fallbacks are measured. */
+const cardFonts = () => Promise.race([
+    Promise.allSettled([
+        document.fonts.load('600 20px "Crimson Pro Variable"'),
+        document.fonts.load('13px "Atkinson Hyperlegible Next Variable"'),
+    ]),
+    new Promise((done) => setTimeout(done, 2000)),
+]);
+
 /** Draws the genealogy chosen in this panel's picker. */
 export async function load(panel: Element) {
     const picker = panel.querySelector<HTMLSelectElement>('.genealogy-select')!;
     const id = picker.value;
     if (!id) return;
+    saveAddress();
     const title = picker.selectedOptions[0].text;
 
     resizes.observe(panel.querySelector('.tree-scroll-box')!);
     views.delete(panel);
-    panel.querySelector<HTMLElement>('.tree-tools')!.hidden = true;
+    // Emptied rather than hidden, so nothing moves when the genealogy arrives.
+    panel.querySelector('.tree-count')!.textContent = '';
+    panel.querySelector<HTMLElement>('.tree-branch-btns')!.hidden = true;
+    const finder = panel.querySelector<HTMLInputElement>('.find-input')!;
+    finder.value = '';
+    finder.disabled = true;
     const svg = panel.querySelector('.tree-svg')!;
     svg.replaceChildren();
     svg.setAttribute('hidden', '');
@@ -427,21 +557,21 @@ export async function load(panel: Element) {
     showMessage(panel, 'Loading genealogy…');
 
     try {
-        const response = await fetch(`/api/genealogy/${id}`);
+        const [response] = await Promise.all([fetch(`/api/genealogy/${id}`), cardFonts()]);
         if (!response.ok) throw new Error(`Request failed: ${response.status}`);
-        const people: Person[] = await response.json();
+        const rows: Person[] = await response.json();
         // Another genealogy was picked, or the panel removed, while this one loaded.
         if (picker.value !== id || !panel.isConnected) return;
 
-        if (people.length === 0) {
+        if (rows.length === 0) {
             showMessage(panel, 'This genealogy has no people in it yet.');
             announce(`${title} is empty.`);
             return;
         }
         panel.querySelector<HTMLElement>('.tree-message')!.hidden = true;
-        draw(panel, people, title);
+        draw(panel, rows, title);
         updatePanel(panel, 'instant');
-        announce(`${title} loaded. ${people.length} people.`);
+        announce(`${title} loaded. ${people(rows.length)}.`);
     } catch (error) {
         console.error(error);
         if (picker.value !== id) return;
@@ -468,4 +598,25 @@ panels?.addEventListener('click', (e) => {
     render(panel, view);
     updatePanel(panel, 'instant', !!openAll);
     announce(panel.querySelector('.tree-count')!.textContent!);
+});
+
+/** Selects a match for the search text: the first one, or the one after the current selection. */
+function find(panel: Element, next: boolean) {
+    const view = views.get(panel);
+    if (!view) return;
+    const matches = findMatches(panel, view);
+    if (matches.length === 0) return showFindCount(panel, view);
+    const current = matches.findIndex((n) => n.data.id === selected?.id);
+    // While typing, stay on the current person for as long as they still match.
+    const match = next ? matches[(current + 1) % matches.length] : matches[Math.max(current, 0)];
+    select(match.data, panel, true);
+}
+
+panels?.addEventListener('input', (e) => {
+    const target = e.target as Element;
+    if (target.matches('.find-input')) find(target.closest('.tree-panel')!, false);
+});
+panels?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    find((e.target as Element).closest('.tree-panel')!, true);
 });
